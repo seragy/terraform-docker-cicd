@@ -1,0 +1,42 @@
+name: Terraform Docker CI-CD
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-test-destroy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: '0'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.14.0
+          terraform_wrapper: false
+      - name: Build customized application image
+        run: ./scripts/lifecycle.sh prepare
+      - name: Terraform init, validate, plan and apply
+        run: ./scripts/lifecycle.sh deploy
+      - name: Verify containers, HTTP, bind mount and no changes
+        run: ./scripts/lifecycle.sh verify
+      - name: Destroy infrastructure
+        if: always()
+        run: ./scripts/lifecycle.sh destroy
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-evidence
+          path: evidence/*.txt
+          if-no-files-found: warn
+          retention-days: 30
